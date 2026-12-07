@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: cms-static-generator
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: CMS_API_URL
+        value: https://cms-back-5izr.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: https://z3k-erick.github.io,https://cms-back-5izr.onrender.com
+      - key: DATABASE_URL
+        sync: false

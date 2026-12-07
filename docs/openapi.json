@@ -1,0 +1,1136 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CMS Static Generator API",
+    "description": "Servicio productivo de compilación y entrega de páginas HTML5/CSS3 estáticas para el ecosistema CMS (compilación 100% Python puro con integridad SHA-256 y auto-reparación desde snapshots persistentes).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Check service and database health",
+        "description": "Execute SELECT 1 against the active database to verify connectivity.",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Service and database are healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database connectivity failed"
+          }
+        }
+      }
+    },
+    "/api/v1/builds": {
+      "post": {
+        "tags": [
+          "Builds"
+        ],
+        "summary": "Compile a published document snapshot into a static HTML5 page",
+        "description": "Receive a document snapshot, persist it, and compile it into a static HTML5 artifact.",
+        "operationId": "create_static_build_api_v1_builds_post",
+        "parameters": [
+          {
+            "name": "async_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "If true, queues compilation in BackgroundTasks and returns 202 Accepted.",
+              "default": false,
+              "title": "Async Mode"
+            },
+            "description": "If true, queues compilation in BackgroundTasks and returns 202 Accepted."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildRequestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Static artifact compiled synchronously",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildResultOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Static build accepted and queued in background"
+          },
+          "409": {
+            "description": "Idempotency-Key reused with a different payload"
+          },
+          "422": {
+            "description": "Invalid document snapshot payload"
+          }
+        }
+      }
+    },
+    "/api/v1/builds/from-cms/{document_id}": {
+      "post": {
+        "tags": [
+          "Builds"
+        ],
+        "summary": "Fetch a published document from the CMS API and compile it",
+        "description": "Query the production CMS API for a document, verify PUBLICADO status, and compile it.",
+        "operationId": "build_from_cms_api_v1_builds_from_cms__document_id__post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "async_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Async Mode"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Document fetched from CMS and compiled synchronously",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildResultOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Document fetched from CMS and queued for compilation"
+          },
+          "404": {
+            "description": "Document not found in the upstream CMS"
+          },
+          "409": {
+            "description": "Document is not PUBLICADO or Idempotency-Key conflict"
+          },
+          "502": {
+            "description": "Upstream CMS API returned an unexpected error"
+          },
+          "504": {
+            "description": "Upstream CMS API timed out"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts": {
+      "get": {
+        "tags": [
+          "Artifacts"
+        ],
+        "summary": "List compiled static artifacts with filtering, pagination, and ETag",
+        "description": "Return a paginated list of artifacts with conditional ETag support.",
+        "operationId": "list_artifacts_api_v1_artifacts_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter artifacts by slug",
+              "title": "Slug"
+            },
+            "description": "Filter artifacts by slug"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter artifacts by status (READY, PENDING, FAILED)",
+              "title": "Status"
+            },
+            "description": "Filter artifacts by status (READY, PENDING, FAILED)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of artifacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactListOut"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified (ETag matched If-None-Match)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{artifact_id}": {
+      "get": {
+        "tags": [
+          "Artifacts"
+        ],
+        "summary": "Get artifact details and verify SHA-256 integrity",
+        "description": "Retrieve an artifact, verifying its SHA-256 integrity and auto-repairing if needed.",
+        "operationId": "get_artifact_api_v1_artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact metadata and integrity verification result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Artifacts"
+        ],
+        "summary": "Delete a specific compiled artifact",
+        "description": "Delete an artifact by ID; consecutive calls return 404 Not Found.",
+        "operationId": "delete_artifact_api_v1_artifacts__artifact_id__delete",
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Artifact deleted"
+          },
+          "404": {
+            "description": "Artifact not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{artifact_id}/rebuild": {
+      "post": {
+        "tags": [
+          "Artifacts"
+        ],
+        "summary": "Force a clean recompilation of an artifact from its stored snapshot",
+        "description": "Recompile an artifact directly from its persistent snapshot.",
+        "operationId": "force_rebuild_artifact_api_v1_artifacts__artifact_id__rebuild_post",
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact recompiled cleanly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sites/{slug}": {
+      "get": {
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Serve compiled static HTML5 page for a slug",
+        "description": "Serve the latest compiled HTML5 page with ETag, Cache-Control, and self-healing.",
+        "operationId": "serve_static_site_sites__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compiled static HTML5 page",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified (ETag matched If-None-Match)"
+          },
+          "404": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "Static page not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ArtifactDetailOut": {
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PENDING",
+              "FAILED"
+            ],
+            "title": "Status"
+          },
+          "build_duration_ms": {
+            "type": "number",
+            "title": "Build Duration Ms"
+          },
+          "public_url": {
+            "type": "string",
+            "title": "Public Url"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "integrity_verified": {
+            "type": "boolean",
+            "title": "Integrity Verified"
+          },
+          "auto_repaired": {
+            "type": "boolean",
+            "title": "Auto Repaired"
+          }
+        },
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "snapshot_id",
+          "document_id",
+          "slug",
+          "title",
+          "version",
+          "sha256_hash",
+          "byte_size",
+          "engine",
+          "status",
+          "build_duration_ms",
+          "public_url",
+          "created_at",
+          "integrity_verified",
+          "auto_repaired"
+        ],
+        "title": "ArtifactDetailOut",
+        "description": "Detailed representation of an artifact including integrity status."
+      },
+      "ArtifactListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ArtifactListOut",
+        "description": "Paginated list of compiled artifacts."
+      },
+      "ArtifactSummaryOut": {
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PENDING",
+              "FAILED"
+            ],
+            "title": "Status"
+          },
+          "build_duration_ms": {
+            "type": "number",
+            "title": "Build Duration Ms"
+          },
+          "public_url": {
+            "type": "string",
+            "title": "Public Url"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "snapshot_id",
+          "document_id",
+          "slug",
+          "title",
+          "version",
+          "sha256_hash",
+          "byte_size",
+          "engine",
+          "status",
+          "build_duration_ms",
+          "public_url",
+          "created_at"
+        ],
+        "title": "ArtifactSummaryOut",
+        "description": "Summary representation of a compiled artifact."
+      },
+      "BuildRequestIn": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Document Id"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "frozen_template": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Template"
+          },
+          "metadata_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Values"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlockIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Canvas Blocks"
+          },
+          "style_config": {
+            "$ref": "#/components/schemas/StyleConfigIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "slug",
+          "title",
+          "canvas_blocks"
+        ],
+        "title": "BuildRequestIn",
+        "description": "Published document snapshot payload sent to trigger static compilation."
+      },
+      "BuildResultOut": {
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PENDING",
+              "FAILED"
+            ],
+            "title": "Status"
+          },
+          "build_duration_ms": {
+            "type": "number",
+            "title": "Build Duration Ms"
+          },
+          "public_url": {
+            "type": "string",
+            "title": "Public Url"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "snapshot_id",
+          "document_id",
+          "slug",
+          "version",
+          "sha256_hash",
+          "byte_size",
+          "engine",
+          "status",
+          "build_duration_ms",
+          "public_url",
+          "created_at"
+        ],
+        "title": "BuildResultOut",
+        "description": "Response returned after creating or queuing a static build."
+      },
+      "CanvasBlockIn": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "paragraph",
+              "code",
+              "quote",
+              "list",
+              "image",
+              "markdown"
+            ],
+            "title": "Type"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "ordered": {
+            "type": "boolean",
+            "title": "Ordered",
+            "default": false
+          },
+          "src": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src"
+          },
+          "alt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "align": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Align"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "CanvasBlockIn",
+        "description": "Individual content block within a document canvas."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected"
+            ],
+            "title": "Database"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "version",
+          "environment",
+          "timestamp"
+        ],
+        "title": "HealthOut",
+        "description": "Health check response payload."
+      },
+      "StyleConfigIn": {
+        "properties": {
+          "font_family": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Font Family",
+            "default": "inter"
+          },
+          "font_size_px": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 12.0,
+            "title": "Font Size Px",
+            "default": 16
+          },
+          "text_align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Text Align",
+            "default": "left"
+          }
+        },
+        "type": "object",
+        "title": "StyleConfigIn",
+        "description": "Typography and layout style configuration for static rendering."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
